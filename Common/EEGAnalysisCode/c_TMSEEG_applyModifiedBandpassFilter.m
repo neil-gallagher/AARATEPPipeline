@@ -17,6 +17,7 @@ p.addParameter('prePostExtrapolationDurations', [0 0], @(x) isvector(x) && all(x
 													% Specify positive prePostExtrapolationDurations values to do so.
 p.addParameter('interpolationArgs', {}, @iscell); % optional, non-default interpolation args
 p.addParameter('doDebug', false, @islogical);
+p.addParameter('prePostFitDurations', [100 30]*1e-3, @(x) isvector(x) && length(x)==2 && all(x>=0)); % only used for ARExtrapolation, how much data to use on either side of artifact timespan for fitting the AR model (longer pre duration since signals expected to be more stationary there)
 p.parse(varargin{:});
 s = p.Results;
 EEG = s.EEG;
@@ -41,12 +42,13 @@ if s.doPiecewise
 		assert(isequal(interpArgs.method, 'ARExtrapolation'), 'Only one interp method supported for piecewise modification');
 	end
 	
-	if ~c_isFieldAndNonEmpty(interpArgs, 'prePostFitDurations')
-		% use a longer pre duration since signals are expected to be more stationary there
-		prePostFitDurations = [100 30]*1e-3;
-	else
-		prePostFitDurations = interpArgs.prePostFitDurations;
-	end
+	% if ~c_isFieldAndNonEmpty(interpArgs, 'prePostFitDurations')
+	% 	% use a longer pre duration since signals are expected to be more stationary there
+	% 	prePostFitDurations = [100 30]*1e-3;
+	% else
+	% 	prePostFitDurations = interpArgs.prePostFitDurations;
+	% end
+	prePostFitDurations = s.prePostFitDurations;
 	
 	assert(EEG.xmin - s.prePostExtrapolationDurations(1) <= s.artifactTimespan(2) - s.piecewiseTimeToExtend);
 	assert(EEG.xmax + s.prePostExtrapolationDurations(2) >= s.artifactTimespan(1) + s.piecewiseTimeToExtend);
@@ -69,21 +71,26 @@ if s.doPiecewise
 		end
 	end
 
-	EEG_post = c_EEG_ReplaceEpochTimeSegment(EEG,...
-		'timespanToReplace', [s.artifactTimespan(2) - s.piecewiseTimeToExtend, s.artifactTimespan(2)],...
-		interpArgs{:},...
-		'prePostFitDurations', [0 prePostFitDurations(2)]);
+    if s.prePostExtrapolationDurations(1) > 0
+		EEG_post = c_EEG_grow(EEG,...
+			'timespan', [EEG.xmin - s.prePostExtrapolationDurations(1), EEG.xmax],...
+			'padWith', NaN);
+        EEG_post = c_EEG_ReplaceEpochTimeSegment(EEG_post,...
+        	'timespanToReplace', [s.artifactTimespan(2) - s.piecewiseTimeToExtend, s.artifactTimespan(2)],...
+            interpArgs{:},...
+            'prePostFitDurations', [0 prePostFitDurations(2)]);
+    else
+        EEG_post = c_EEG_ReplaceEpochTimeSegment(EEG,...
+        	'timespanToReplace', [s.artifactTimespan(2) - s.piecewiseTimeToExtend, s.artifactTimespan(2)],...
+            interpArgs{:},...
+            'prePostFitDurations', [0 prePostFitDurations(2)]);
+    end
 
 	if s.prePostExtrapolationDurations(2) > 0
 		EEG_post = c_EEG_ReplaceEpochTimeSegment(EEG_post,...
 			'timespanToReplace', [EEG.xmax, EEG.xmax + s.prePostExtrapolationDurations(2)],...
 			interpArgs{:},...
 			'prePostFitDurations', [EEG.xmax - s.artifactTimespan(2), 0]);
-		if s.prePostExtrapolationDurations(1) > 0
-			EEG_post = c_EEG_grow(EEG_post,...
-				'timespan', [EEG_post.xmin - s.prePostExtrapolationDurations(1), EEG_post.xmax],...
-				'padWith', NaN);
-		end
 	end
 
 	if any(s.prePostExtrapolationDurations > 0)

@@ -7,7 +7,7 @@ function c_EEG_openEEGLabIfNeeded()
 	end
 	
 % 	versionSuffix = '';
-	versionSuffix = '2021.1';
+	versionSuffix = '2022.0';
 	
 	if isempty(hh)
 		if ~exist('eeglab.m','file')

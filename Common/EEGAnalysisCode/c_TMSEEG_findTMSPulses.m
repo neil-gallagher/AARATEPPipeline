@@ -104,6 +104,14 @@ end
 % revert to original EEG for returning
 EEG = origEEG;
 
+% Ensure EEG.event and EEG.urevent are structs (not empty arrays)
+if ~isstruct(EEG.event)
+	EEG.event = struct('latency',{},'duration',{},'type',{},'urevent',{});
+end
+if ~isfield(EEG,'urevent') || ~isstruct(EEG.urevent)
+	EEG.urevent = struct('latency',{},'duration',{},'type',{});
+end
+
 if ~isempty(s.addEventsOfType) && numDetectedPulses > 0
 	eventLatencies = suprathreshIndices; % assuming latencies start at 1
 	newEvents = c_struct_createEmptyCopy(EEG.event);
@@ -121,7 +129,8 @@ if s.doRefineOnsetTimes && numDetectedPulses > 0
 	% note that this could allow some pulses to end up closer together than 1/s.maxPulseRate 
 	EEG = c_TMSEEG_correctTriggerTimes(EEG,...
 		'eventType',s.addEventsOfType,...
-		'correctionLimits',[-1/s.maxPulseRate/2,1/s.maxPulseRate/2]);
+		'correctionLimits',[-1/s.maxPulseRate/2 + 1/EEG.srate,...
+							1/s.maxPulseRate/2 - 1/EEG.srate]);
 	c_sayDone();
 end
 

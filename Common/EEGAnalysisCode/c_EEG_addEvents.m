@@ -16,6 +16,14 @@ p.parse(varargin{:});
 s = p.Results;
 EEG = s.EEG;
 
+% Ensure EEG.event and EEG.urevent are structs
+if ~isfield(EEG,'event') || ~isstruct(EEG.event)
+	EEG.event = struct('latency',{},'duration',{},'type',{},'urevent',{});
+end
+if ~isfield(EEG,'urevent') || ~isstruct(EEG.urevent)
+	EEG.urevent = struct('latency',{},'duration',{},'type',{});
+end
+
 inputFields = {'eventLatencies','eventPositions','eventTimes','eventTimeDurations','eventDurations','eventTypes','eventUrevents'};
 
 if ~c_isEmptyStruct(s.events)
@@ -162,10 +170,16 @@ for iE = 1:numEvents
 end
 if ~isempty(EEG.urevent)
 	fieldsToRemove = setdiff(fieldnames(s.events), fieldnames(EEG.urevent));
+	EEG.urevent = [EEG.urevent, rmfield(s.events,fieldsToRemove)];
 else
-	fieldsToRemove = {'urevent'};
+	if isempty(EEG.event)
+		EEG.urevent = rmfield(s.events, 'urevent');
+	elseif ~isfield(EEG.event, 'urevent')
+		s.events = rmfield(s.events, 'urevent');
+	else
+		error('EEG.event already contains urevent field, but EEG.urevent is empty. Cannot determine how to handle urevent field in new events.');
+	end
 end
-EEG.urevent = [EEG.urevent, rmfield(s.events,fieldsToRemove)];
 iOE = 1;
 for iE = 1:length(s.events) % assumes events are ordered by increased latency
 	while iOE <= length(EEG.event) && EEG.event(iOE).latency < s.events(iE).latency

@@ -26,15 +26,20 @@ function EEG = c_EEG_ReplaceEpochTimeSegment(EEG,varargin)
 				ep = EEG.epoch(iE);
 				epEvtIndices = find(ismember(ep.eventtype,{s.eventType}));
 				for iEvt = epEvtIndices
-					assert(EEG.times(1) <= s.timespanToReplace(1)*1e3 + ep.eventlatency{iEvt}, 'Extrapolating beyond start of data not implemented')
-					assert(EEG.times(end) >= s.timespanToReplace(2)*1e3 + ep.eventlatency{iEvt}, 'Extrapolating beyond end of data not implemented')
+					if iscell(ep.eventlatency)
+						evtLatency = ep.eventlatency{iEvt};
+					else
+						evtLatency = ep.eventlatency(iEvt);
+					end
+					assert(EEG.times(1) <= s.timespanToReplace(1)*1e3 + evtLatency, 'Extrapolating beyond start of data not implemented')
+					assert(EEG.times(end) >= s.timespanToReplace(2)*1e3 + evtLatency, 'Extrapolating beyond end of data not implemented')
 					indicesToReplace(:,:,iE) = indicesToReplace(:,:,iE) |...
-						(EEG.times >= s.timespanToReplace(1)*1e3 + ep.eventlatency{iEvt} & ...
-						 EEG.times <= s.timespanToReplace(2)*1e3 + ep.eventlatency{iEvt});
+						(EEG.times >= s.timespanToReplace(1)*1e3 + evtLatency & ...
+						 EEG.times <= s.timespanToReplace(2)*1e3 + evtLatency);
 					 % (note that ep.eventlatency is in ms not the usual units of samples)
 				end
 			end
-			keyboard
+			%keyboard
 		else
 			% epoch around time 0 in epoch
 			if s.timespanToReplace(1)*1e3 < EEG.times(1) || s.timespanToReplace(2)*1e3 > EEG.times(end)
@@ -63,19 +68,26 @@ function EEG = c_EEG_ReplaceEpochTimeSegment(EEG,varargin)
 			EEG.times(indicesToReplace) = [];
 			EEG.pnts = length(EEG.times);
 		else
-			for iE=1:EEG.trials
-				if size(indicesToReplace,3)==1
-					thisIndicesToReplace = indicesToReplace;
-				else
-					thisIndicesToReplace = indicesToReplace(:,:,iE);
-				end
-				tmp = interpolateWithinIndices(EEG.data(:,:,iE),thisIndicesToReplace,s.method,...
-					'prePostFitDurations', s.prePostFitDurations*EEG.srate,...
-					'doDebug', s.doDebug,...
-					'indexOfTimeZero', sum(EEG.times<0),...
-					'srate', EEG.srate);
-				EEG.data(:,:,iE) = tmp;
-			end
+            % Extract variables for parfor transparency
+            trials = EEG.trials;
+            eegData = EEG.data;
+            srate = EEG.srate;
+            indexOfTimeZero = sum(EEG.times<0);
+            
+            parfor iE=1:trials
+                if size(indicesToReplace,3)==1
+                    thisIndicesToReplace = indicesToReplace;
+                else
+                    thisIndicesToReplace = indicesToReplace(:,:,iE);
+                end
+                tmp = interpolateWithinIndices(eegData(:,:,iE),thisIndicesToReplace,s.method,...
+                    'prePostFitDurations', s.prePostFitDurations*srate,...
+                    'doDebug', false, ... % Force debug off for parfor
+                    'indexOfTimeZero', indexOfTimeZero,...
+                    'srate', srate);
+                eegData(:,:,iE) = tmp;
+            end
+            EEG.data = eegData;
 		end
 	else
 		if isempty(s.eventType)
